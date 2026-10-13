@@ -423,7 +423,7 @@ lucide.createIcons({icons});\``);if(r===void 0)throw Error("`createIcons()` only
         <!-- Ambient background glow matching video thumbnail -->
         <div class="theater-ambient-glow" style="background-image: url('${e.thumbnail||``}');"></div>
         
-        <div class="theater-media-frame">
+        <div class="theater-media-frame ${r?``:`drive-media-frame`}">
           ${r?`
             <!-- Native Stream Player: Full Original Bitrate & Resolution (1080p/4K) -->
             <video 
@@ -444,8 +444,8 @@ lucide.createIcons({icons});\``);if(r===void 0)throw Error("`createIcons()` only
           `:`
             <!-- Google Drive Official Player: Bypasses virus scan, streams adaptively up to 1080p -->
             <iframe 
-              src="${e.streamUrl}" 
-              allow="autoplay; fullscreen" 
+              src="${$(e.streamUrl)}" 
+              allow="autoplay; fullscreen; picture-in-picture" 
               allowfullscreen
               title="${$(e.title)}"
               style="width:100%; height:100%; border:none; background:#000;"

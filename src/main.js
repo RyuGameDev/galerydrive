@@ -655,7 +655,7 @@ function renderTheaterModal(video) {
         <!-- Ambient background glow matching video thumbnail -->
         <div class="theater-ambient-glow" style="background-image: url('${video.thumbnail || ''}');"></div>
         
-        <div class="theater-media-frame">
+        <div class="theater-media-frame ${!isMaxQuality ? 'drive-media-frame' : ''}">
           ${isMaxQuality ? `
             <!-- Native Stream Player: Full Original Bitrate & Resolution (1080p/4K) -->
             <video 
@@ -676,8 +676,8 @@ function renderTheaterModal(video) {
           ` : `
             <!-- Google Drive Official Player: Bypasses virus scan, streams adaptively up to 1080p -->
             <iframe 
-              src="${video.streamUrl}" 
-              allow="autoplay; fullscreen" 
+              src="${escapeHtml(video.streamUrl)}" 
+              allow="autoplay; fullscreen; picture-in-picture" 
               allowfullscreen
               title="${escapeHtml(video.title)}"
               style="width:100%; height:100%; border:none; background:#000;"

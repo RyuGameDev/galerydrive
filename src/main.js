@@ -774,7 +774,7 @@ function startSnippetPreview(mediaEl) {
   // Immediate visual feedback on media container
   mediaEl.classList.add('is-previewing');
   const status = mediaEl.querySelector('.preview-status');
-  status.textContent = 'Memuat cuplikan?';
+  status.textContent = 'Memuat cuplikan...';
   if (progressBar) progressBar.style.width = '25%';
 
   videoEl.muted = true;
@@ -796,12 +796,12 @@ function startSnippetPreview(mediaEl) {
   videoEl.onplaying = () => {
     if (activePreview.videoEl !== videoEl) return;
     videoEl.classList.add('is-playing');
-    status.textContent = 'Cuplikan aktif';
+    status.textContent = 'Cuplikan aktif - Ketuk untuk menonton';
   };
   const previewFailed = () => {
     if (activePreview.videoEl !== videoEl) return;
     videoEl.classList.remove('is-playing');
-    status.textContent = 'Cuplikan tidak tersedia ? Ketuk untuk menonton';
+    status.textContent = 'Cuplikan tidak tersedia - Ketuk untuk menonton';
   };
   videoEl.onerror = previewFailed;
   videoEl.play().catch(previewFailed);
@@ -821,7 +821,7 @@ function startSnippetPreview(mediaEl) {
         try { videoEl.currentTime = targetTime; } catch (_) {}
       }
     }
-  }, 1800);
+  }, 5000);
 }
 
 function stopSnippetPreview() {
@@ -865,8 +865,9 @@ let suppressedMedia = null;
 let suppressClickUntil = 0;
 let mouseHoverTimer = null;
 let listenersInitialized = false;
+let previewLatched = false;
 
-function cancelGesture() {
+function finishGesture() {
   clearTimeout(holdTimer);
   clearTimeout(mouseHoverTimer);
   if (gesture?.held) {
@@ -874,6 +875,11 @@ function cancelGesture() {
     suppressClickUntil = Date.now() + 700;
   }
   gesture = null;
+}
+
+function cancelGesture() {
+  finishGesture();
+  previewLatched = false;
   stopSnippetPreview();
 }
 
@@ -905,7 +911,13 @@ function initGlobalListeners() {
     if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 10) cancelGesture();
   }, { passive: true });
   document.addEventListener('pointerup', (e) => {
-    if (gesture?.id === e.pointerId) cancelGesture();
+    if (gesture?.id !== e.pointerId) return;
+    if (gesture.held) {
+      previewLatched = true;
+      finishGesture();
+    } else {
+      cancelGesture();
+    }
   });
   document.addEventListener('pointercancel', cancelGesture);
   window.addEventListener('blur', cancelGesture);
@@ -920,6 +932,7 @@ function initGlobalListeners() {
     mouseHoverTimer = setTimeout(() => startSnippetPreview(media), 150);
   });
   document.addEventListener('pointerout', (e) => {
+    if (e.pointerType !== 'mouse' || previewLatched) return;
     const media = e.target.closest('.card-media');
     if (!media || media.contains(e.relatedTarget)) return;
     cancelGesture();

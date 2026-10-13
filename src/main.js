@@ -225,6 +225,7 @@ function getCategories() {
 
 // Render Application UI
 function renderApp() {
+  cancelGesture();
   const app = document.getElementById('app');
   if (!app) return;
 
@@ -531,16 +532,8 @@ function renderVideoCard(video) {
         data-stream-url="${escapeHtml(streamUrl)}"
         oncontextmenu="return false;"
       >
-        <img 
-          src="${video.thumbnail}" 
-          alt="${escapeHtml(video.title)}" 
-          class="card-thumbnail" 
-          loading="lazy"
-          referrerpolicy="no-referrer"
-          draggable="false"
-          oncontextmenu="return false;"
-          onerror="if (!this.dataset.triedFallback) { this.dataset.triedFallback = 'true'; this.src='${fallbackPoster}'; }"
-        />
+        <div class="card-thumbnail" aria-hidden="true"
+          style="background-image: url('${escapeHtml(encodeURI(video.thumbnail || '').replaceAll("'", '%27'))}'), url('${fallbackPoster}');"></div>
 
         <!-- Hover / Long-Press Video Element -->
         <video 
@@ -555,7 +548,7 @@ function renderVideoCard(video) {
         <!-- Preview Indicator & Progress Scrubber -->
         <div class="preview-indicator-bar">
           <span class="preview-pulse-dot"></span>
-          <span>CUPLIKAN AKTIF</span>
+          <span class="preview-status" role="status">Memuat cuplikan?</span>
           <div class="preview-progress-track">
             <div class="preview-progress-fill"></div>
           </div>
@@ -619,6 +612,9 @@ function renderTheaterModal(video) {
 
   return `
     <div class="theater-header">
+      <button class="theater-return-btn" id="btn-close-theater" aria-label="Kembali ke galeri">
+        <i data-lucide="arrow-left"></i><span>Kembali</span>
+      </button>
       <div class="theater-title-wrap">
         <i data-lucide="film" style="color:var(--accent-primary);"></i>
         <span class="theater-title" title="${escapeHtml(video.title)}">${escapeHtml(video.title)}</span>
@@ -650,9 +646,7 @@ function renderTheaterModal(video) {
           <span>Info</span>
         </button>
 
-        <button class="theater-close-btn" id="btn-close-theater" title="Tutup Pemutar">
-          <i data-lucide="x"></i>
-        </button>
+
       </div>
     </div>
 
@@ -671,7 +665,7 @@ function renderTheaterModal(video) {
               webkit-playsinline
               src="${escapeHtml(streamSource)}" 
               poster="${escapeHtml(video.thumbnail || '')}"
-              style="width:100%; height:100%; max-height:85vh; background:#000;"
+              style="width:100%; height:100%; object-fit:contain; background:#000;"
               onerror="document.getElementById('native-player-tip')?.style.setProperty('display', 'block');"
             >
               Browser kamu tidak mendukung pemutaran langsung.
@@ -779,6 +773,8 @@ function startSnippetPreview(mediaEl) {
 
   // Immediate visual feedback on media container
   mediaEl.classList.add('is-previewing');
+  const status = mediaEl.querySelector('.preview-status');
+  status.textContent = 'Memuat cuplikan?';
   if (progressBar) progressBar.style.width = '25%';
 
   videoEl.muted = true;
@@ -798,21 +794,17 @@ function startSnippetPreview(mediaEl) {
   };
 
   videoEl.onplaying = () => {
+    if (activePreview.videoEl !== videoEl) return;
     videoEl.classList.add('is-playing');
+    status.textContent = 'Cuplikan aktif';
   };
-  videoEl.oncanplay = () => {
-    videoEl.classList.add('is-playing');
-  };
-  videoEl.ontimeupdate = () => {
-    if (videoEl.currentTime > 0) videoEl.classList.add('is-playing');
-  };
-  videoEl.onerror = () => {
+  const previewFailed = () => {
+    if (activePreview.videoEl !== videoEl) return;
     videoEl.classList.remove('is-playing');
+    status.textContent = 'Cuplikan tidak tersedia ? Ketuk untuk menonton';
   };
-
-  videoEl.play().catch(() => {
-    // Autoplay or network restriction
-  });
+  videoEl.onerror = previewFailed;
+  videoEl.play().catch(previewFailed);
 
   // Cycle preview scrubber smoothly across scenes
   activePreview.interval = setInterval(() => {
@@ -849,6 +841,9 @@ function stopSnippetPreview() {
   }
 
   if (activePreview.videoEl) {
+    activePreview.videoEl.onplaying = null;
+    activePreview.videoEl.onerror = null;
+    activePreview.videoEl.onloadedmetadata = null;
     activePreview.videoEl.classList.remove('is-playing');
     try {
       activePreview.videoEl.pause();
@@ -863,125 +858,77 @@ function stopSnippetPreview() {
   activePreview.step = 0;
 }
 
-// Touch Hold State
-let touchHoldTimer = null;
-let touchStartTarget = null;
-let touchStartX = 0;
-let touchStartY = 0;
-let isHoldingPreview = false;
+// One pointer gesture controller for touch, pen, and mouse.
+let holdTimer = null;
+let gesture = null;
+let suppressedMedia = null;
 let suppressClickUntil = 0;
 let mouseHoverTimer = null;
 let listenersInitialized = false;
 
-// Initialize Global Event Delegation Once
+function cancelGesture() {
+  clearTimeout(holdTimer);
+  clearTimeout(mouseHoverTimer);
+  if (gesture?.held) {
+    suppressedMedia = gesture.media;
+    suppressClickUntil = Date.now() + 700;
+  }
+  gesture = null;
+  stopSnippetPreview();
+}
+
 function initGlobalListeners() {
   if (listenersInitialized) return;
   listenersInitialized = true;
 
-  // 1. Completely disable browser contextmenu on cards & thumbnails (removes "salin, buka tab baru, dll")
   document.addEventListener('contextmenu', (e) => {
-    if (e.target.closest('.video-card') || e.target.closest('.card-media') || e.target.closest('.card-thumbnail')) {
-      e.preventDefault();
-      return false;
-    }
-  }, { passive: false });
-
-  // 2. Mobile Touch Long-Press Engine for Snippet Previews
-  document.addEventListener('touchstart', (e) => {
-    const mediaEl = e.target.closest('.card-media');
-    if (!mediaEl) return;
-
-    const touch = e.touches[0];
-    touchStartX = touch.clientX;
-    touchStartY = touch.clientY;
-    touchStartTarget = mediaEl;
-    isHoldingPreview = false;
-
-    if (touchHoldTimer) clearTimeout(touchHoldTimer);
-
-    // Finger held down for 150ms activates cuplikan preview
-    touchHoldTimer = setTimeout(() => {
-      isHoldingPreview = true;
-      startSnippetPreview(mediaEl);
-      if (navigator.vibrate) {
-        try { navigator.vibrate(25); } catch (_) {}
-      }
-    }, 150);
-  }, { passive: true });
-
-  document.addEventListener('touchmove', (e) => {
-    if (!touchStartTarget) return;
-
-    const touch = e.touches[0];
-    const dx = Math.abs(touch.clientX - touchStartX);
-    const dy = Math.abs(touch.clientY - touchStartY);
-
-    // If user scrolled > 8px, cancel preview so scrolling is smooth
-    if (dx > 8 || dy > 8) {
-      if (touchHoldTimer) {
-        clearTimeout(touchHoldTimer);
-        touchHoldTimer = null;
-      }
-      if (isHoldingPreview) {
-        stopSnippetPreview();
-        isHoldingPreview = false;
-      }
-      touchStartTarget = null;
-    }
-  }, { passive: true });
-
-  document.addEventListener('touchend', () => {
-    if (touchHoldTimer) {
-      clearTimeout(touchHoldTimer);
-      touchHoldTimer = null;
-    }
-
-    if (isHoldingPreview) {
-      // User finished holding preview
-      stopSnippetPreview();
-      isHoldingPreview = false;
-      // Suppress subsequent click so theater modal doesn't open
-      suppressClickUntil = Date.now() + 450;
-    }
-
-    touchStartTarget = null;
-  }, { passive: true });
-
-  document.addEventListener('touchcancel', () => {
-    if (touchHoldTimer) {
-      clearTimeout(touchHoldTimer);
-      touchHoldTimer = null;
-    }
-    if (isHoldingPreview) {
-      stopSnippetPreview();
-      isHoldingPreview = false;
-    }
-    touchStartTarget = null;
+    if (e.target.closest('.card-media')) e.preventDefault();
+  }, { capture: true });
+  document.addEventListener('dragstart', (e) => {
+    if (e.target.closest('.card-media')) e.preventDefault();
   });
-
-  // 3. Desktop Mouse Hover Listeners
-  document.addEventListener('pointerenter', (e) => {
-    if (e.pointerType === 'touch') return;
-    const mediaEl = e.target.closest?.('.card-media');
-    if (mediaEl) {
-      if (mouseHoverTimer) clearTimeout(mouseHoverTimer);
-      mouseHoverTimer = setTimeout(() => {
-        startSnippetPreview(mediaEl);
-      }, 150);
-    }
-  }, true);
-
-  document.addEventListener('pointerleave', (e) => {
-    if (e.pointerType === 'touch') return;
-    if (mouseHoverTimer) clearTimeout(mouseHoverTimer);
-    const mediaEl = e.target.closest?.('.card-media');
-    if (mediaEl) stopSnippetPreview();
-  }, true);
+  document.addEventListener('pointerdown', (e) => {
+    const media = e.target.closest('.card-media');
+    if (!media || e.button !== 0) return;
+    if (e.isPrimary === false) { cancelGesture(); return; }
+    cancelGesture();
+    suppressedMedia = null;
+    gesture = { media, id: e.pointerId, x: e.clientX, y: e.clientY, held: false };
+    holdTimer = setTimeout(() => {
+      if (!gesture || gesture.id !== e.pointerId) return;
+      gesture.held = true;
+      startSnippetPreview(media);
+    }, 300);
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!gesture || e.pointerId !== gesture.id) return;
+    if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 10) cancelGesture();
+  }, { passive: true });
+  document.addEventListener('pointerup', (e) => {
+    if (gesture?.id === e.pointerId) cancelGesture();
+  });
+  document.addEventListener('pointercancel', cancelGesture);
+  window.addEventListener('blur', cancelGesture);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelGesture();
+  });
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse' || gesture) return;
+    const media = e.target.closest('.card-media');
+    if (!media || media.contains(e.relatedTarget)) return;
+    clearTimeout(mouseHoverTimer);
+    mouseHoverTimer = setTimeout(() => startSnippetPreview(media), 150);
+  });
+  document.addEventListener('pointerout', (e) => {
+    const media = e.target.closest('.card-media');
+    if (!media || media.contains(e.relatedTarget)) return;
+    cancelGesture();
+  });
 
   // 4. Centralized Click Delegation
   document.addEventListener('click', (e) => {
     // If a hold preview was just completed, suppress click
-    if (Date.now() < suppressClickUntil) {
+    if (Date.now() < suppressClickUntil && e.target.closest('.card-media') === suppressedMedia) {
       e.preventDefault();
       e.stopPropagation();
       return;
@@ -1244,6 +1191,7 @@ async function handleTestConnection() {
 }
 
 function updateVideoListOnly() {
+  cancelGesture();
   const contentArea = document.querySelector('.content-area');
   if (!contentArea) return;
 
@@ -1270,6 +1218,8 @@ function updateVideoListOnly() {
 }
 
 function openTheater(video) {
+  cancelGesture();
+  document.body.classList.add('player-open');
   state.currentVideo = video;
   state.mobileSidebarOpen = false;
   const modal = document.getElementById('theater-modal');
@@ -1281,6 +1231,7 @@ function openTheater(video) {
 }
 
 function closeTheater() {
+  document.body.classList.remove('player-open');
   state.currentVideo = null;
   state.mobileSidebarOpen = false;
   const modal = document.getElementById('theater-modal');

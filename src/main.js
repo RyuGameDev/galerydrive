@@ -25,6 +25,7 @@ const state = {
   currentVideo: null,
   playerQuality: 'max', // 'max' (Kualitas Tertinggi/Asli 4K/1080p) | 'drive' (Google Drive Player)
   mobileSidebarOpen: false,
+  mobileSearchOpen: false,
   isLoading: false
 };
 
@@ -249,7 +250,7 @@ function renderApp() {
           </div>
         </div>
 
-        <!-- Search Bar -->
+        <!-- Search Bar (Desktop) -->
         <div class="nav-search-wrap">
           <i data-lucide="search" class="nav-search-icon"></i>
           <input 
@@ -264,20 +265,55 @@ function renderApp() {
 
         <!-- Actions -->
         <div class="nav-actions">
+          <!-- Mobile Search Toggle Button -->
+          <button class="nav-btn mobile-search-toggle" id="btn-mobile-search-toggle" title="Cari Video">
+            <i data-lucide="search"></i>
+          </button>
+
           <button class="nav-btn" id="btn-sync" title="Sinkronkan dengan Google Drive">
             <i data-lucide="refresh-cw" class="${state.isLoading ? 'lucide-spin' : ''}"></i>
-            <span>${state.isLoading ? 'Memuat...' : 'Sync'}</span>
+            <span class="btn-text-desktop">${state.isLoading ? 'Memuat...' : 'Sync'}</span>
           </button>
           
-          <button class="nav-btn primary" id="btn-open-settings">
+          <button class="nav-btn primary" id="btn-open-settings" title="Pengaturan Google Drive">
             <i data-lucide="settings"></i>
-            <span>Pengaturan Drive</span>
+            <span class="btn-text-desktop">Pengaturan Drive</span>
           </button>
         </div>
       </header>
 
+      <!-- Mobile Expandable Search Bar -->
+      <div class="mobile-search-bar ${state.mobileSearchOpen ? 'active' : ''}" id="mobile-search-bar">
+        <i data-lucide="search" class="mobile-search-icon"></i>
+        <input 
+          type="text" 
+          id="mobile-search-input" 
+          class="mobile-search-input" 
+          placeholder="Cari video di galeri 5TB..." 
+          value="${escapeHtml(state.searchQuery)}"
+        />
+        <button class="mobile-search-close" id="btn-clear-mobile-search" title="Tutup">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
       <!-- Hero Banner / 5TB Storage Bar -->
       <section class="vault-hero">
+        <!-- Compact Status Capsule for Mobile (Pure Video First) -->
+        <div class="vault-mobile-status-capsule">
+          <div class="status-capsule-left">
+            <span class="status-dot"></span>
+            <span><b>5TB Vault:</b> ${storage.usedFormatted} / ${storage.totalCapacityFormatted}</span>
+          </div>
+          <div class="status-capsule-right">
+            <span class="capsule-free-badge">${storage.freeFormatted} Tersisa</span>
+          </div>
+          <div class="capsule-progress-line">
+            <div class="capsule-progress-fill" style="width: ${storage.percentage}%;"></div>
+          </div>
+        </div>
+
+        <!-- Full Desktop Banner Card -->
         <div class="vault-banner-card">
           <div class="vault-info-col">
             <div style="margin-bottom: 0.75rem;">
@@ -476,11 +512,10 @@ function renderApp() {
     </div>
   `;
 
-  bindEvents();
   createIcons({ icons });
 }
 
-// Render individual video card with Hover Preview & Fallback Poster
+// Render individual video card with Touch & Hover Preview Engine
 function renderVideoCard(video) {
   const isFav = state.favorites.has(video.id);
   const sizeFormatted = formatBytes(video.size);
@@ -494,6 +529,7 @@ function renderVideoCard(video) {
         class="card-media" 
         data-preview-id="${video.id}" 
         data-stream-url="${escapeHtml(streamUrl)}"
+        oncontextmenu="return false;"
       >
         <img 
           src="${video.thumbnail}" 
@@ -501,6 +537,8 @@ function renderVideoCard(video) {
           class="card-thumbnail" 
           loading="lazy"
           referrerpolicy="no-referrer"
+          draggable="false"
+          oncontextmenu="return false;"
           onerror="if (!this.dataset.triedFallback) { this.dataset.triedFallback = 'true'; this.src='${fallbackPoster}'; }"
         />
 
@@ -509,6 +547,7 @@ function renderVideoCard(video) {
           class="card-preview-video" 
           muted 
           playsinline 
+          webkit-playsinline
           loop 
           preload="none"
         ></video>
@@ -516,7 +555,7 @@ function renderVideoCard(video) {
         <!-- Preview Indicator & Progress Scrubber -->
         <div class="preview-indicator-bar">
           <span class="preview-pulse-dot"></span>
-          <span>CUPLIKAN PREVIEW</span>
+          <span>CUPLIKAN AKTIF</span>
           <div class="preview-progress-track">
             <div class="preview-progress-fill"></div>
           </div>
@@ -593,7 +632,7 @@ function renderTheaterModal(video) {
           title="Putar langsung resolusi asli tertinggi (4K / 1080p tanpa kompresi 360p)"
         >
           <i data-lucide="zap" style="width:13px;height:13px;"></i>
-          <span>Kualitas Asli (${escapeHtml(video.resolution || 'Maksimal')})</span>
+          <span>${escapeHtml(video.resolution || 'Asli')}</span>
         </button>
 
         <button 
@@ -602,16 +641,16 @@ function renderTheaterModal(video) {
           title="Gunakan Google Drive embed player"
         >
           <i data-lucide="play" style="width:13px;height:13px;"></i>
-          <span>Drive Player</span>
+          <span>Drive</span>
         </button>
 
         <!-- Mobile Info Drawer Toggle -->
-        <button class="theater-info-toggle-btn" id="btn-toggle-mobile-sidebar">
+        <button class="theater-info-toggle-btn" id="btn-toggle-mobile-sidebar" title="Info File Video">
           <i data-lucide="info" style="width:13px;height:13px;"></i>
           <span>Info</span>
         </button>
 
-        <button class="theater-close-btn" id="btn-close-theater">
+        <button class="theater-close-btn" id="btn-close-theater" title="Tutup Pemutar">
           <i data-lucide="x"></i>
         </button>
       </div>
@@ -629,6 +668,7 @@ function renderTheaterModal(video) {
               controls 
               autoplay 
               playsinline 
+              webkit-playsinline
               src="${escapeHtml(streamSource)}" 
               poster="${escapeHtml(video.thumbnail || '')}"
               style="width:100%; height:100%; max-height:85vh; background:#000;"
@@ -654,6 +694,9 @@ function renderTheaterModal(video) {
 
       <!-- Sidebar Information (Clean on desktop, collapsible drawer on mobile) -->
       <aside class="theater-sidebar ${state.mobileSidebarOpen ? 'mobile-open' : ''}">
+        <!-- Mobile Bottom Drawer Drag Indicator -->
+        <div class="drawer-drag-pill"></div>
+
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span class="badge-quality-tag">
             ${isMaxQuality ? '⚡ KUALITAS ASLI TERTINGGI' : '🎬 GOOGLE DRIVE PLAYER'}
@@ -734,65 +777,70 @@ function startSnippetPreview(mediaEl) {
   activePreview.videoEl = videoEl;
   activePreview.step = 0;
 
-  // 220ms debounce so fast mouse movement doesn't trigger unnecessarily
-  activePreview.timer = setTimeout(() => {
-    mediaEl.classList.add('is-previewing');
+  // Immediate visual feedback on media container
+  mediaEl.classList.add('is-previewing');
+  if (progressBar) progressBar.style.width = '25%';
 
-    if (streamUrl) {
-      videoEl.muted = true;
-      videoEl.playsInline = true;
-      videoEl.setAttribute('muted', '');
-      videoEl.setAttribute('playsinline', '');
-      videoEl.src = streamUrl;
+  videoEl.muted = true;
+  videoEl.playsInline = true;
+  videoEl.setAttribute('muted', '');
+  videoEl.setAttribute('playsinline', '');
+  videoEl.setAttribute('webkit-playsinline', '');
 
-      videoEl.onloadedmetadata = () => {
-        if (videoEl.duration > 6) {
-          try { videoEl.currentTime = 3; } catch (e) {}
-        }
-      };
+  if (videoEl.src !== streamUrl) {
+    videoEl.src = streamUrl;
+  }
 
-      videoEl.onplaying = () => {
-        videoEl.classList.add('is-playing');
-      };
-      videoEl.oncanplay = () => {
-        videoEl.classList.add('is-playing');
-      };
-      videoEl.ontimeupdate = () => {
-        if (videoEl.currentTime > 0) videoEl.classList.add('is-playing');
-      };
-      videoEl.onerror = () => {
-        videoEl.classList.remove('is-playing');
-      };
-
-      videoEl.play().catch(() => {
-        videoEl.classList.remove('is-playing');
-      });
+  videoEl.onloadedmetadata = () => {
+    if (videoEl.duration > 6) {
+      try { videoEl.currentTime = 2; } catch (_) {}
     }
+  };
 
-    if (progressBar) progressBar.style.width = '25%';
+  videoEl.onplaying = () => {
+    videoEl.classList.add('is-playing');
+  };
+  videoEl.oncanplay = () => {
+    videoEl.classList.add('is-playing');
+  };
+  videoEl.ontimeupdate = () => {
+    if (videoEl.currentTime > 0) videoEl.classList.add('is-playing');
+  };
+  videoEl.onerror = () => {
+    videoEl.classList.remove('is-playing');
+  };
 
-    // Animate preview scrubber smoothly across scenes
-    activePreview.interval = setInterval(() => {
-      if (!activePreview.mediaEl) return;
-      activePreview.step = (activePreview.step + 1) % 4;
+  videoEl.play().catch(() => {
+    // Autoplay or network restriction
+  });
 
-      const progressPercent = ['25%', '50%', '75%', '100%'][activePreview.step];
-      if (progressBar) progressBar.style.width = progressPercent;
+  // Cycle preview scrubber smoothly across scenes
+  activePreview.interval = setInterval(() => {
+    if (!activePreview.mediaEl) return;
+    activePreview.step = (activePreview.step + 1) % 4;
 
-      if (videoEl.duration && !videoEl.paused) {
-        const duration = videoEl.duration;
-        const targetTime = [3, duration * 0.35, duration * 0.65, duration * 0.85][activePreview.step];
-        if (targetTime !== undefined && !isNaN(targetTime)) {
-          videoEl.currentTime = targetTime;
-        }
+    const progressPercent = ['25%', '50%', '75%', '100%'][activePreview.step];
+    if (progressBar) progressBar.style.width = progressPercent;
+
+    if (videoEl.duration && !videoEl.paused) {
+      const duration = videoEl.duration;
+      const targetTime = [2, duration * 0.35, duration * 0.65, duration * 0.85][activePreview.step];
+      if (targetTime !== undefined && !isNaN(targetTime)) {
+        try { videoEl.currentTime = targetTime; } catch (_) {}
       }
-    }, 2000);
-  }, 220);
+    }
+  }, 1800);
 }
 
 function stopSnippetPreview() {
-  if (activePreview.timer) clearTimeout(activePreview.timer);
-  if (activePreview.interval) clearInterval(activePreview.interval);
+  if (activePreview.timer) {
+    clearTimeout(activePreview.timer);
+    activePreview.timer = null;
+  }
+  if (activePreview.interval) {
+    clearInterval(activePreview.interval);
+    activePreview.interval = null;
+  }
 
   if (activePreview.mediaEl) {
     activePreview.mediaEl.classList.remove('is-previewing');
@@ -802,107 +850,246 @@ function stopSnippetPreview() {
 
   if (activePreview.videoEl) {
     activePreview.videoEl.classList.remove('is-playing');
-    activePreview.videoEl.pause();
+    try {
+      activePreview.videoEl.pause();
+      activePreview.videoEl.currentTime = 0;
+    } catch (_) {}
     activePreview.videoEl.removeAttribute('src');
     activePreview.videoEl.load();
   }
 
   activePreview.mediaEl = null;
   activePreview.videoEl = null;
-  activePreview.timer = null;
-  activePreview.interval = null;
   activePreview.step = 0;
 }
 
-// Bind interactive event listeners
-function bindEvents() {
-  // Brand click resets filters
-  document.getElementById('btn-brand')?.addEventListener('click', () => {
-    state.activeCategory = 'Semua';
-    state.searchQuery = '';
-    renderApp();
-  });
+// Touch Hold State
+let touchHoldTimer = null;
+let touchStartTarget = null;
+let touchStartX = 0;
+let touchStartY = 0;
+let isHoldingPreview = false;
+let suppressClickUntil = 0;
+let mouseHoverTimer = null;
+let listenersInitialized = false;
 
-  // Search input
-  const searchInput = document.getElementById('search-input');
-  if (searchInput) {
-    searchInput.addEventListener('input', (e) => {
-      state.searchQuery = e.target.value;
-      updateVideoListOnly();
-    });
-  }
+// Initialize Global Event Delegation Once
+function initGlobalListeners() {
+  if (listenersInitialized) return;
+  listenersInitialized = true;
 
-  // Keyboard shortcut Ctrl + K
-  window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+  // 1. Completely disable browser contextmenu on cards & thumbnails (removes "salin, buka tab baru, dll")
+  document.addEventListener('contextmenu', (e) => {
+    if (e.target.closest('.video-card') || e.target.closest('.card-media') || e.target.closest('.card-thumbnail')) {
       e.preventDefault();
-      searchInput?.focus();
+      return false;
     }
-    if (e.key === 'Escape') {
-      closeTheater();
-      closeSettingsModal();
+  }, { passive: false });
+
+  // 2. Mobile Touch Long-Press Engine for Snippet Previews
+  document.addEventListener('touchstart', (e) => {
+    const mediaEl = e.target.closest('.card-media');
+    if (!mediaEl) return;
+
+    const touch = e.touches[0];
+    touchStartX = touch.clientX;
+    touchStartY = touch.clientY;
+    touchStartTarget = mediaEl;
+    isHoldingPreview = false;
+
+    if (touchHoldTimer) clearTimeout(touchHoldTimer);
+
+    // Finger held down for 150ms activates cuplikan preview
+    touchHoldTimer = setTimeout(() => {
+      isHoldingPreview = true;
+      startSnippetPreview(mediaEl);
+      if (navigator.vibrate) {
+        try { navigator.vibrate(25); } catch (_) {}
+      }
+    }, 150);
+  }, { passive: true });
+
+  document.addEventListener('touchmove', (e) => {
+    if (!touchStartTarget) return;
+
+    const touch = e.touches[0];
+    const dx = Math.abs(touch.clientX - touchStartX);
+    const dy = Math.abs(touch.clientY - touchStartY);
+
+    // If user scrolled > 8px, cancel preview so scrolling is smooth
+    if (dx > 8 || dy > 8) {
+      if (touchHoldTimer) {
+        clearTimeout(touchHoldTimer);
+        touchHoldTimer = null;
+      }
+      if (isHoldingPreview) {
+        stopSnippetPreview();
+        isHoldingPreview = false;
+      }
+      touchStartTarget = null;
     }
+  }, { passive: true });
+
+  document.addEventListener('touchend', () => {
+    if (touchHoldTimer) {
+      clearTimeout(touchHoldTimer);
+      touchHoldTimer = null;
+    }
+
+    if (isHoldingPreview) {
+      // User finished holding preview
+      stopSnippetPreview();
+      isHoldingPreview = false;
+      // Suppress subsequent click so theater modal doesn't open
+      suppressClickUntil = Date.now() + 450;
+    }
+
+    touchStartTarget = null;
+  }, { passive: true });
+
+  document.addEventListener('touchcancel', () => {
+    if (touchHoldTimer) {
+      clearTimeout(touchHoldTimer);
+      touchHoldTimer = null;
+    }
+    if (isHoldingPreview) {
+      stopSnippetPreview();
+      isHoldingPreview = false;
+    }
+    touchStartTarget = null;
   });
 
-  // Sync button
-  document.getElementById('btn-sync')?.addEventListener('click', () => {
-    syncVideos();
-  });
-
-  // Settings modal openers & closers
-  document.getElementById('btn-open-settings')?.addEventListener('click', openSettingsModal);
-  document.getElementById('btn-empty-settings')?.addEventListener('click', openSettingsModal);
-  document.getElementById('btn-close-settings')?.addEventListener('click', closeSettingsModal);
-
-  // Category pills
-  document.querySelectorAll('.pill-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.activeCategory = btn.dataset.cat;
-      renderApp();
-    });
-  });
-
-  // Sort dropdown
-  document.getElementById('sort-select')?.addEventListener('change', (e) => {
-    state.sortBy = e.target.value;
-    updateVideoListOnly();
-  });
-
-  // View mode toggle
-  document.getElementById('btn-view-grid')?.addEventListener('click', () => {
-    state.viewMode = 'grid';
-    renderApp();
-  });
-  document.getElementById('btn-view-list')?.addEventListener('click', () => {
-    state.viewMode = 'list';
-    renderApp();
-  });
-
-  // Global event delegation for Hover / Long-Press Snippet Previews
+  // 3. Desktop Mouse Hover Listeners
   document.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'touch') return;
     const mediaEl = e.target.closest?.('.card-media');
-    if (mediaEl) startSnippetPreview(mediaEl);
+    if (mediaEl) {
+      if (mouseHoverTimer) clearTimeout(mouseHoverTimer);
+      mouseHoverTimer = setTimeout(() => {
+        startSnippetPreview(mediaEl);
+      }, 150);
+    }
   }, true);
 
   document.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'touch') return;
+    if (mouseHoverTimer) clearTimeout(mouseHoverTimer);
     const mediaEl = e.target.closest?.('.card-media');
     if (mediaEl) stopSnippetPreview();
   }, true);
 
-  // Mobile long-press touch support
-  document.addEventListener('pointerdown', (e) => {
-    const mediaEl = e.target.closest?.('.card-media');
-    if (mediaEl && e.pointerType === 'touch') {
-      startSnippetPreview(mediaEl);
-    }
-  });
-
-  document.addEventListener('pointerup', () => {
-    stopSnippetPreview();
-  });
-
-  // Global click delegation for cards, favorites, shares, and theater
+  // 4. Centralized Click Delegation
   document.addEventListener('click', (e) => {
+    // If a hold preview was just completed, suppress click
+    if (Date.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+
+    // Brand click (reset filter)
+    if (e.target.closest('#btn-brand')) {
+      state.activeCategory = 'Semua';
+      state.searchQuery = '';
+      state.mobileSearchOpen = false;
+      renderApp();
+      return;
+    }
+
+    // Mobile Search Toggle
+    if (e.target.closest('#btn-mobile-search-toggle')) {
+      state.mobileSearchOpen = !state.mobileSearchOpen;
+      const searchBar = document.getElementById('mobile-search-bar');
+      if (searchBar) {
+        searchBar.classList.toggle('active', state.mobileSearchOpen);
+        if (state.mobileSearchOpen) {
+          setTimeout(() => document.getElementById('mobile-search-input')?.focus(), 50);
+        }
+      }
+      return;
+    }
+
+    // Mobile Search Clear & Close
+    if (e.target.closest('#btn-clear-mobile-search')) {
+      state.searchQuery = '';
+      state.mobileSearchOpen = false;
+      const searchBar = document.getElementById('mobile-search-bar');
+      if (searchBar) searchBar.classList.remove('active');
+      const searchInput = document.getElementById('search-input');
+      if (searchInput) searchInput.value = '';
+      updateVideoListOnly();
+      return;
+    }
+
+    // Sync button
+    if (e.target.closest('#btn-sync')) {
+      syncVideos();
+      return;
+    }
+
+    // Open Settings Modal
+    if (e.target.closest('#btn-open-settings') || e.target.closest('#btn-empty-settings')) {
+      openSettingsModal();
+      return;
+    }
+
+    // Close Settings Modal
+    if (e.target.closest('#btn-close-settings')) {
+      closeSettingsModal();
+      return;
+    }
+
+    // Backdrop click closes settings modal
+    if (e.target.id === 'settings-modal') {
+      closeSettingsModal();
+      return;
+    }
+
+    // Save Settings
+    if (e.target.closest('#btn-save-settings')) {
+      const title = document.getElementById('input-vault-title')?.value.trim();
+      const folderId = document.getElementById('input-folder-id')?.value.trim();
+      const apiKey = document.getElementById('input-api-key')?.value.trim();
+      const isDemo = document.getElementById('checkbox-demo-mode')?.checked;
+
+      state.config.vaultTitle = title || 'DriveVault';
+      state.config.folderId = folderId;
+      state.config.apiKey = apiKey;
+      state.config.isDemoMode = isDemo;
+
+      saveConfig();
+      closeSettingsModal();
+      showToast('Pengaturan Google Drive berhasil disimpan!', 'success');
+      syncVideos();
+      return;
+    }
+
+    // Test Connection
+    if (e.target.closest('#btn-test-connection')) {
+      handleTestConnection();
+      return;
+    }
+
+    // Category pills
+    const pill = e.target.closest('.pill-btn');
+    if (pill) {
+      state.activeCategory = pill.dataset.cat;
+      renderApp();
+      return;
+    }
+
+    // View mode toggle
+    if (e.target.closest('#btn-view-grid')) {
+      state.viewMode = 'grid';
+      renderApp();
+      return;
+    }
+    if (e.target.closest('#btn-view-list')) {
+      state.viewMode = 'list';
+      renderApp();
+      return;
+    }
+
     // Favorite button
     const favBtn = e.target.closest('[data-fav-id]');
     if (favBtn) {
@@ -929,7 +1116,7 @@ function bindEvents() {
       if (video) {
         const link = video.streamUrl || window.location.href;
         navigator.clipboard.writeText(link).then(() => {
-          showToast('Link video berhasil disalin ke clipboard!', 'success');
+          showToast('Link video disalin ke clipboard!', 'success');
         }).catch(() => {
           showToast('Gagal menyalin link.', 'error');
         });
@@ -937,7 +1124,7 @@ function bindEvents() {
       return;
     }
 
-    // Quality Toggle: Kualitas Asli (Maksimal 4K/1080p)
+    // Quality Toggle: Max
     if (e.target.closest('#btn-quality-max')) {
       state.playerQuality = 'max';
       if (state.currentVideo) openTheater(state.currentVideo);
@@ -945,7 +1132,7 @@ function bindEvents() {
       return;
     }
 
-    // Quality Toggle: Google Drive Player
+    // Quality Toggle: Drive Player
     if (e.target.closest('#btn-quality-drive')) {
       state.playerQuality = 'drive';
       if (state.currentVideo) openTheater(state.currentVideo);
@@ -953,11 +1140,23 @@ function bindEvents() {
       return;
     }
 
-    // Mobile info drawer toggle
+    // Mobile Info drawer toggle
     if (e.target.closest('#btn-toggle-mobile-sidebar')) {
       state.mobileSidebarOpen = !state.mobileSidebarOpen;
-      const sidebar = document.querySelector('.theater-sidebar');
-      sidebar?.classList.toggle('mobile-open', state.mobileSidebarOpen);
+      document.querySelector('.theater-sidebar')?.classList.toggle('mobile-open', state.mobileSidebarOpen);
+      return;
+    }
+
+    // Close mobile info drawer
+    if (e.target.closest('#btn-close-mobile-sidebar')) {
+      state.mobileSidebarOpen = false;
+      document.querySelector('.theater-sidebar')?.classList.remove('mobile-open');
+      return;
+    }
+
+    // Close theater
+    if (e.target.closest('#btn-close-theater')) {
+      closeTheater();
       return;
     }
 
@@ -972,61 +1171,76 @@ function bindEvents() {
       }
       return;
     }
+  });
 
-    // Close theater
-    if (e.target.closest('#btn-close-theater')) {
+  // 5. Input & Filter Listeners
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'search-input' || e.target.id === 'mobile-search-input') {
+      state.searchQuery = e.target.value;
+      const other = e.target.id === 'search-input'
+        ? document.getElementById('mobile-search-input')
+        : document.getElementById('search-input');
+      if (other && other.value !== e.target.value) other.value = e.target.value;
+      updateVideoListOnly();
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'sort-select') {
+      state.sortBy = e.target.value;
+      updateVideoListOnly();
+    }
+  });
+
+  // 6. Keyboard Shortcuts
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (window.innerWidth <= 768) {
+        state.mobileSearchOpen = true;
+        const searchBar = document.getElementById('mobile-search-bar');
+        searchBar?.classList.add('active');
+        document.getElementById('mobile-search-input')?.focus();
+      } else {
+        document.getElementById('search-input')?.focus();
+      }
+    }
+    if (e.key === 'Escape') {
       closeTheater();
-      return;
+      closeSettingsModal();
+      state.mobileSearchOpen = false;
+      document.getElementById('mobile-search-bar')?.classList.remove('active');
     }
   });
+}
 
-  // Settings Save
-  document.getElementById('btn-save-settings')?.addEventListener('click', () => {
-    const title = document.getElementById('input-vault-title')?.value.trim();
-    const folderId = document.getElementById('input-folder-id')?.value.trim();
-    const apiKey = document.getElementById('input-api-key')?.value.trim();
-    const isDemo = document.getElementById('checkbox-demo-mode')?.checked;
+async function handleTestConnection() {
+  const folderId = document.getElementById('input-folder-id')?.value.trim();
+  const apiKey = document.getElementById('input-api-key')?.value.trim();
+  const statusBox = document.getElementById('connection-status-msg');
 
-    state.config.vaultTitle = title || 'DriveVault';
-    state.config.folderId = folderId;
-    state.config.apiKey = apiKey;
-    state.config.isDemoMode = isDemo;
+  if (!statusBox) return;
 
-    saveConfig();
-    closeSettingsModal();
-    showToast('Pengaturan Google Drive berhasil disimpan!', 'success');
-    syncVideos();
-  });
+  if (!folderId || !apiKey) {
+    statusBox.className = 'connection-status error';
+    statusBox.textContent = 'Harap isi Folder ID dan Google Drive API Key terlebih dahulu.';
+    return;
+  }
 
-  // Test Connection
-  document.getElementById('btn-test-connection')?.addEventListener('click', async () => {
-    const folderId = document.getElementById('input-folder-id')?.value.trim();
-    const apiKey = document.getElementById('input-api-key')?.value.trim();
-    const statusBox = document.getElementById('connection-status-msg');
+  statusBox.className = 'connection-status';
+  statusBox.style.display = 'block';
+  statusBox.textContent = 'Menguji koneksi ke Google Drive...';
 
-    if (!statusBox) return;
+  const client = new GoogleDriveClient(apiKey, folderId);
+  const result = await client.testConnection();
 
-    if (!folderId || !apiKey) {
-      statusBox.className = 'connection-status error';
-      statusBox.textContent = 'Harap isi Folder ID dan Google Drive API Key terlebih dahulu.';
-      return;
-    }
-
-    statusBox.className = 'connection-status';
-    statusBox.style.display = 'block';
-    statusBox.textContent = 'Menguji koneksi ke Google Drive...';
-
-    const client = new GoogleDriveClient(apiKey, folderId);
-    const result = await client.testConnection();
-
-    if (result.success) {
-      statusBox.className = 'connection-status success';
-      statusBox.textContent = result.message;
-    } else {
-      statusBox.className = 'connection-status error';
-      statusBox.textContent = result.message;
-    }
-  });
+  if (result.success) {
+    statusBox.className = 'connection-status success';
+    statusBox.textContent = result.message;
+  } else {
+    statusBox.className = 'connection-status error';
+    statusBox.textContent = result.message;
+  }
 }
 
 function updateVideoListOnly() {
@@ -1062,7 +1276,6 @@ function openTheater(video) {
   if (modal) {
     modal.innerHTML = renderTheaterModal(video);
     modal.classList.add('active');
-    document.getElementById('btn-close-theater')?.addEventListener('click', closeTheater);
     createIcons({ icons, root: modal });
   }
 }
@@ -1079,7 +1292,17 @@ function closeTheater() {
 
 function openSettingsModal() {
   const modal = document.getElementById('settings-modal');
-  modal?.classList.add('active');
+  if (modal) {
+    const titleInput = document.getElementById('input-vault-title');
+    const folderInput = document.getElementById('input-folder-id');
+    const keyInput = document.getElementById('input-api-key');
+    const demoCheck = document.getElementById('checkbox-demo-mode');
+    if (titleInput) titleInput.value = state.config.vaultTitle || '';
+    if (folderInput) folderInput.value = state.config.folderId || '';
+    if (keyInput) keyInput.value = state.config.apiKey || '';
+    if (demoCheck) demoCheck.checked = !!state.config.isDemoMode;
+    modal.classList.add('active');
+  }
 }
 
 function closeSettingsModal() {
@@ -1099,4 +1322,5 @@ function escapeHtml(str) {
 
 // Bootstrap Application
 loadStoredState();
+initGlobalListeners();
 syncVideos();
